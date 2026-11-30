@@ -39,5 +39,8 @@ class EventTests(unittest.IsolatedAsyncioTestCase):
     async def test_boss_and_tags(self):
         command=mob_command("wither",10,64,20,"ingenium_s1_test","individual")
         self.assertIn("600.0",command)
-        self.assertIn('Tags:["ingenium_s1_test","individual"]',command)
+        self.assertIn('Tags:["ingenium_s1_test","individual","ingenium_s1_boss"]',command)
+        ordinary=mob_command("zombie",10,64,20,"ingenium_s1_test","individual")
+        self.assertIn('Tags:["ingenium_s1_test","individual"]',ordinary)
+        self.assertNotIn("ingenium_s1_boss",ordinary)
         self.assertEqual(len(WAVES),3)
