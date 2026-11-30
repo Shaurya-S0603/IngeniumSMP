@@ -33,7 +33,7 @@ def install_datapack(path,roster=None):
         if parents[key]: data["parent"]="ingenium:"+parents[key]
         else: data["display"]["background"]="minecraft:gui/advancements/backgrounds/stone"
         add("ingenium/advancement/"+key,data)
-    add("ingenium/advancement/boss_proof",{"criteria":{"kill":{"trigger":"minecraft:player_killed_entity","conditions":{"entity":{"type":"minecraft:wither","nbt":'{Tags:["ingenium_s1_boss"]}'}}}},"rewards":{"function":"ingenium:boss_proof"}})
+    add("ingenium/advancement/boss_proof",{"criteria":{"kill":{"trigger":"minecraft:player_killed_entity","conditions":{"entity":{"type":"minecraft:entity_properties","entity":"this","predicate":{"minecraft:entity_type":"minecraft:wither","minecraft:entity_tags":{"all_of":["ingenium_s1_boss"]}}}}}},"rewards":{"function":"ingenium:boss_proof"}})
     fn("boss_proof",["execute if entity @s[tag=igen_participant] run scoreboard players set #boss igen_boss 1"])
     add("ingenium/trim_pattern/eternal_flame",{"asset_id":"ingenium:eternal_flame","description":{"text":"Ingenium Eternal Flame","color":"gold"},"decal":False})
     # Structure void is unavailable in normal survival; it acts as the unique template.
