@@ -11,8 +11,9 @@ ROOT = Path(__file__).resolve().parent
 ASSETS = ROOT / "assets"
 CURRENT_ADDRESS = "wap-mojo.tun.ply.gg:9350"
 CURRENT_IP = "147.185.221.220"
+SEASON_II_LAUNCH = datetime(2026, 12, 16, 10, 0, tzinfo=timezone.utc)  # 15:30 IST / 18:00 SGT
 
-st.set_page_config(page_title="Ingenium SMP | The Forge", page_icon="🔥", layout="wide")
+st.set_page_config(page_title="Ingenium SMP | Age of Ascension", page_icon="🔥", layout="wide")
 
 def setting(key, default=""):
     try:
@@ -101,6 +102,17 @@ h1,h2,h3 {letter-spacing:-.035em;color:#fff2eb;}
 [data-testid="stExpander"] {border-color:#583033!important;}
 .art-card {display:flex;flex-direction:column;gap:12px;}
 .art-card img {width:100%;max-height:190px;object-fit:contain;border-radius:10px;background:#100b0d;}
+.season-countdown {position:relative;overflow:hidden;isolation:isolate;margin:22px 0 10px;padding:clamp(20px,4vw,42px);border-radius:22px;border:1px solid #a34f33;background:radial-gradient(ellipse at 50% 0%,#a23c214d,transparent 65%),linear-gradient(125deg,#311216,#130c15 66%,#311719);box-shadow:0 12px 48px #0006;text-align:center;scroll-margin-top:64px;}
+.season-countdown:before {content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background-image:radial-gradient(2px 2px at 10% 20%,#ffb86c,transparent),radial-gradient(2px 2px at 83% 34%,#ff7d40,transparent),radial-gradient(3px 3px at 93% 78%,#ffdb9b,transparent),radial-gradient(2px 2px at 24% 87%,#ff7a39,transparent);animation:embers 7s ease-in-out infinite alternate;}
+.season-countdown h2 {font-size:clamp(2.2rem,6vw,4.2rem);font-weight:900;line-height:1.03;color:#ffae71;text-shadow:0 0 28px #ff60235c;margin:.45rem 0 .15rem;letter-spacing:.02em;}
+.season-countdown h3 {font-size:clamp(1rem,3vw,1.55rem);font-weight:800;color:#ffdaa8;letter-spacing:.15em;text-transform:uppercase;margin:.2rem 0 1rem;}
+.season-date {color:#ffe4ce;font-size:1rem;font-weight:700;}
+.season-grid {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(6px,2vw,16px);max-width:660px;margin:24px auto 16px;}
+.season-unit {border:1px solid #804733;border-radius:12px;padding:clamp(9px,2vw,20px) 4px;background:#190f16d9;box-shadow:inset 0 1px 0 #ffab6a26;}
+.season-value {font-size:clamp(1.5rem,6vw,3.4rem);line-height:1.15;font-weight:850;font-variant-numeric:tabular-nums;color:#fff0d9;}
+.season-unit-label {font-size:clamp(.57rem,1.6vw,.8rem);letter-spacing:.12em;font-weight:750;text-transform:uppercase;color:#e4b49d;}
+.season-note {color:#e4c7bc;font-size:.92rem;line-height:1.6;margin:10px auto;max-width:680px;}
+.season-countdown .forge-cta {margin-top:6px;}
 .footer {margin-top:32px;border-top:1px solid #583033;padding:22px 0;color:#d8b9af;text-align:center;font-size:.85rem;}
 @media(max-width:800px) {.stat-grid,.feature-grid{grid-template-columns:repeat(2,minmax(0,1fr));}.block-container{padding:1.5rem 1rem;}.forge-hero{min-height:0;grid-template-columns:1fr;}.crest{max-width:170px;grid-row:1;}.forge-hero h1{font-size:3rem;}}
 @media(max-width:440px) {.feature-grid{grid-template-columns:1fr;}.tile{padding:13px;}.forge-nav nav{gap:12px;}}
@@ -111,7 +123,7 @@ h1,h2,h3 {letter-spacing:-.035em;color:#fff2eb;}
 def section(anchor, kicker, title, subtitle):
     st.markdown(f'<div class="section-head" id="{anchor}"><div class="eyebrow">{kicker}</div><h2>{title}</h2><p>{subtitle}</p></div>', unsafe_allow_html=True)
 
-st.markdown('<div class="forge-nav"><strong>◆ &nbsp; INGENIUM / THE FORGE</strong><nav aria-label="Sections"><a href="#status">Live status</a><a href="#join">Join</a><a href="#world">World</a><a href="#gallery">Gallery</a><a href="#staff">Staff</a><a href="#faq">FAQ</a></nav></div>', unsafe_allow_html=True)
+st.markdown('<div class="forge-nav"><strong>◆ &nbsp; INGENIUM / THE FORGE</strong><nav aria-label="Sections"><a href="#season-ii">Season II</a><a href="#status">Live status</a><a href="#join">Join</a><a href="#world">World</a><a href="#gallery">Gallery</a><a href="#staff">Staff</a><a href="#faq">FAQ</a></nav></div>', unsafe_allow_html=True)
 st.markdown(f"""
 <div class="forge-hero">
   <div><div class="eyebrow">JAVA EDITION 26.3 · VANILLA+ SURVIVAL</div>
@@ -122,6 +134,41 @@ st.markdown(f"""
   {logo_html}
 </div>
 """, unsafe_allow_html=True)
+
+# Countdown is isolated from the Minecraft status fragment. No additional network
+# requests or server writes occur when it ticks.
+@st.fragment(run_every="1s")
+def season_countdown():
+    remaining = max(0, int((SEASON_II_LAUNCH - datetime.now(timezone.utc)).total_seconds() + 0.999999))
+    days, rem = divmod(remaining, 86400)
+    hours, rem = divmod(rem, 3600)
+    minutes, seconds = divmod(rem, 60)
+    units = "".join(
+        f'<div class="season-unit"><div class="season-value">{value:02d}</div><div class="season-unit-label">{label}</div></div>'
+        for value, label in ((days,"Days"),(hours,"Hours"),(minutes,"Minutes"),(seconds,"Seconds"))
+    )
+    if remaining:
+        timer = f'<div class="season-grid" role="timer" aria-label="{days} days, {hours} hours, {minutes} minutes, {seconds} seconds remaining">{units}</div>'
+        heading = "THE NEXT AGE APPROACHES"
+        note = "A fresh world. New threats. New adventures. New legends."
+    else:
+        timer = '<div class="season-note"><strong>The scheduled launch time has arrived.</strong><br>Check live server status and Discord for the actual opening.</div>'
+        heading = "THE SCHEDULED LAUNCH"
+        note = "A fresh world awaits. Check Discord for the latest launch announcement."
+    st.markdown(f"""
+    <section class="season-countdown" id="season-ii" aria-label="Season II launch countdown">
+      <div class="eyebrow">{heading}</div>
+      <h2>INGENIUM II</h2>
+      <h3>Age of Ascension</h3>
+      <div class="season-date">16 December 2026 · 15:30 IST</div>
+      <div class="season-note">18:00 SGT · 10:00 UTC</div>
+      {timer}
+      <div class="season-note">{note}<br>Season I legacy rewards carry forward; ordinary inventories and the world reset.</div>
+      <a class="forge-cta secondary" href="{escape(invite, quote=True)}" target="_blank" rel="noopener noreferrer">Follow launch announcements on Discord ↗</a>
+    </section>
+    """, unsafe_allow_html=True)
+
+season_countdown()
 
 @st.cache_data(ttl=20, show_spinner=False)
 def query(endpoint):
