@@ -52,7 +52,7 @@ def install_datapack(path,roster=None):
         sel="@a[name="+name+",nbt={UUID:[I;"+ints+"]}]"
         tick.append(f"execute as {sel} unless score @s igen_claim matches 1 run function ingenium:claim/{uid.hex}")
         lines=["advancement grant @s only ingenium:"+a for a in e["advancements"] if a in ADV]
-        lines+=["give @s "+SHIELD+" 1"]
+        if e.get("participant",True): lines+=["give @s "+SHIELD+" 1"]
         if e["survivor"]:
             lines+=["attribute @s minecraft:max_health modifier add ingenium:legacy_eternal 4 add_value",
                     "item replace entity @s enderchest.26 with "+TRIM+" 1",
@@ -110,7 +110,8 @@ def reset_world(host,confirm):
     stage.mkdir()
     try:
         if (world/"datapacks").is_dir(): shutil.copytree(world/"datapacks",stage/"datapacks")
-        install_datapack(stage/"datapacks"/"ingenium_legacy.zip",host.legacy.data["finale"]["participants"])
+        finale=host.legacy.data["finale"]
+        install_datapack(stage/"datapacks"/"ingenium_legacy.zip",{**finale.get("veterans",{}),**finale["participants"]})
         archive.parent.mkdir(parents=True,exist_ok=True)
         host.event.persist(season_reset_pending=True,autostart=False)
         world.rename(archive)

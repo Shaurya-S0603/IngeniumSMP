@@ -81,7 +81,13 @@ class Legacy:
             if name in slayers: awards.append("slayer_oblivion")
             if name in survivors: awards.append("legacy_eternal")
             roster[name]={"uuid":offline_id(name),"advancements":awards,"survivor":name in survivors}
-        self.data["finale"]={"participants":roster,"recorded_utc":datetime.datetime.now(datetime.timezone.utc).isoformat()}
+        veterans={}
+        world=self.path.parent.parent/"server"/"world"
+        for name in self.linked_names():
+            uid=offline_id(name)
+            if name not in roster and any((world/folder/(uid+".dat")).is_file() for folder in ("players/data","playerdata")):
+                veterans[name]={"uuid":uid,"advancements":["first_age"],"survivor":False,"participant":False}
+        self.data["finale"]={"participants":roster,"veterans":veterans,"recorded_utc":datetime.datetime.now(datetime.timezone.utc).isoformat()}
         try: self.save()
         except Exception:
             self.data["finale"]=None

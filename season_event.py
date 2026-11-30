@@ -304,23 +304,23 @@ class SeasonEvent:
                 self.tracking=True
                 for name in self.host.legacy.online-self.roster:
                     if valid_name(name): await self.kick(name)
-                await self.require_players()
-                x,y,z=self.arena
-                self.phase="Act I / The Last Gathering"
-                await self.announce(f"The Last Gathering begins. Meet at {x}, {y}, {z} in the Overworld. Take your final Season I screenshots.","gold","THE LAST GATHERING","Every legend has a beginning.")
-                await self.pause(480)
-                await self.announce("Two minutes until the Shattering. Finish your celebration.")
-                await self.pause(120)
-                self.phase="Act II / The Shattering"
-                await self.require_players()
-                await self.announce("The boundaries between dimensions are collapsing.","dark_red","THE SHATTERING","The Nether is stirring. The End is watching.")
-                await self.send(f"{self.position()} run playsound minecraft:entity.lightning_bolt.thunder master {self.participants(64)} ~ ~ ~ 1 0.8")
-                await self.send(f"{self.position()} run particle minecraft:portal ~ ~2 ~ 5 2 5 0.3 100 force {self.participants(64)}")
-                await self.pause(240)
-                await self.announce("One minute until the Last Stand. Enter the arena with combat gear.","red")
-                await self.pause(60)
                 defeated=False
                 try:
+                    await self.require_players()
+                    x,y,z=self.arena
+                    self.phase="Act I / The Last Gathering"
+                    await self.announce(f"The Last Gathering begins. Meet at {x}, {y}, {z} in the Overworld. Take your final Season I screenshots.","gold","THE LAST GATHERING","Every legend has a beginning.")
+                    await self.pause(480)
+                    await self.announce("Two minutes until the Shattering. Finish your celebration.")
+                    await self.pause(120)
+                    self.phase="Act II / The Shattering"
+                    await self.require_players()
+                    await self.announce("The boundaries between dimensions are collapsing.","dark_red","THE SHATTERING","The Nether is stirring. The End is watching.")
+                    await self.send(f"{self.position()} run playsound minecraft:entity.lightning_bolt.thunder master {self.participants(64)} ~ ~ ~ 1 0.8")
+                    await self.send(f"{self.position()} run particle minecraft:portal ~ ~2 ~ 5 2 5 0.3 100 force {self.participants(64)}")
+                    await self.pause(240)
+                    await self.announce("One minute until the Last Stand. Enter the arena with combat gear.","red")
+                    await self.pause(60)
                     for index,(name,mobs) in enumerate(WAVES,1):
                         await self.wave(index,name,mobs)
                     defeated=True
@@ -353,6 +353,13 @@ class SeasonEvent:
                 self.phase="Complete"
                 self.detail="Season I stopped cleanly. Install/test Season II content and use /start when ready. "+result
                 await self.host.send_channel("status_channel_id","Season I has ended. Ingenium II: Age of Ascension awaits.")
+                if self.host.bot:
+                    guild=self.host.bot.get_guild(int(self.host.cfg["guild_id"]))
+                    if guild:
+                        try:
+                            print("[EVENT]",await self.host.legacy.roles(guild),flush=True)
+                        except Exception as exc:
+                            print("[EVENT] Role assignment deferred; use /season roles:",exc,flush=True)
             except (EventCancelled,Exception) as exc:
                 self.phase="Aborted"
                 self.detail=str(exc)
