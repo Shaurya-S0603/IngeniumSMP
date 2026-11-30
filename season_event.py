@@ -12,6 +12,7 @@ from pathlib import Path
 
 import discord
 from discord import app_commands
+from legacy import KICK, valid_name
 
 # All coordinates are integer, locally configured, and never interpolated from raw command text.
 WAVES = (
@@ -41,6 +42,7 @@ def mob_command(kind, x, y, z, tag, individual):
         raise ValueError("Unknown event mob")
     nbt='Tags:["'+tag+'","'+individual+'"],PersistenceRequired:1b'
     if kind=="wither":
+        nbt=nbt.replace(']',',"ingenium_s1_boss"]',1)
         nbt+=',CustomName:{text:"The Harbinger of Oblivion",color:"dark_red"},CustomNameVisible:1b,attributes:[{id:"minecraft:max_health",base:600.0d}],Health:600.0f'
     elif kind in ("zombie","skeleton","pillager","wither_skeleton"):
         nbt+=',equipment:{head:{id:"minecraft:iron_helmet",count:1},chest:{id:"minecraft:iron_chestplate",count:1}}'
@@ -48,6 +50,10 @@ def mob_command(kind, x, y, z, tag, individual):
 
 
 class EventCancelled(Exception):
+    pass
+
+
+class AllEliminated(EventCancelled):
     pass
 
 
@@ -65,6 +71,9 @@ class SeasonEvent:
         self.objective=None
         self.probes={}
         self.cleanup_needed=False
+        self.roster=set(); self.dead=set(); self.withdrawn=set(); self.reached=set(); self.slayers=set(); self.survivors=set()
+        self.death_objective=None
+        self.tracking=False
 
     @property
     def active(self):
@@ -93,8 +102,11 @@ class SeasonEvent:
         body=line.rsplit("]: ",1)[-1].strip()
         m=re.fullmatch(r"Set \[?(ie[0-9a-f]{12})\]? for \[?(#p[0-9a-f]{16})\]? to ([01])",body)
         if not m:
-            return
-        objective,holder,value=m.groups()
+            alt=re.fullmatch(r"Set \[?(#p[0-9a-f]{16})\]? for \[?(ie[0-9a-f]{12})\]? to ([01])",body)
+            if not alt: return
+            holder,objective,value=alt.groups()
+        else:
+            objective,holder,value=m.groups()
         future=self.probes.get(holder)
         if objective==self.objective and future is not None and not future.done():
             future.set_result(value=="1")
@@ -110,11 +122,14 @@ class SeasonEvent:
         await self.host.command(cmd)
 
     async def pause(self,seconds):
-        self.check()
-        try:
-            await asyncio.wait_for(self.cancel.wait(), timeout=seconds)
-        except asyncio.TimeoutError:
-            pass
+        end=asyncio.get_running_loop().time()+seconds
+        while True:
+            self.check()
+            if self.tracking: await self.scan_deaths()
+            remaining=end-asyncio.get_running_loop().time()
+            if remaining<=0: break
+            try: await asyncio.wait_for(self.cancel.wait(),timeout=min(2,remaining))
+            except asyncio.TimeoutError: pass
         self.check()
 
     def position(self):
@@ -123,9 +138,9 @@ class SeasonEvent:
 
     def participants(self,radius=40):
         exclusions="".join(",name=!"+name for name in AFK_NAMES)
-        return f"@a[distance=..{radius},gamemode=!spectator,gamemode=!creative{exclusions}]"
+        return f"@a[distance=..{radius},gamemode=!spectator,gamemode=!creative{exclusions}"+(",tag=igen_participant" if self.tracking else "")+"]"
 
-    async def probe(self,selector):
+    async def probe(self,selector=None,condition_expr=None):
         """Check existence with an explicit yes/no server-console acknowledgement."""
         self.check()
         holder="#p"+uuid.uuid4().hex[:16]
@@ -133,7 +148,8 @@ class SeasonEvent:
         self.probes[holder]=future
         try:
             for condition,score in (("if",1),("unless",0)):
-                await self.send(f"{self.position()} {condition} entity {selector} run scoreboard players set {holder} {self.objective} {score}")
+                expr=condition_expr or f"entity {selector}"
+                await self.send(f"{self.position()} {condition} {expr} run scoreboard players set {holder} {self.objective} {score}")
             return await asyncio.wait_for(future,timeout=12)
         except asyncio.TimeoutError as exc:
             raise EventCancelled("Minecraft command feedback could not be verified; inspect console. No victory or shutdown assumed.") from exc
@@ -153,13 +169,49 @@ class SeasonEvent:
         print("[EVENT] "+text,flush=True)
         await self.host.send_channel("status_channel_id",text)
 
+    def on_join(self,name):
+        if self.active and self.tracking and (name not in self.roster or name in self.dead or name in self.withdrawn):
+            asyncio.create_task(self.kick(name))
+
+    def on_leave(self,name):
+        if self.active and self.tracking and name in self.roster and name not in self.dead:
+            self.withdrawn.add(name)
+
+    async def kick(self,name):
+        if valid_name(name) and self.active and self.host.proc is self.proc:
+            with contextlib.suppress(Exception):
+                await self.host.command("kick "+name+" "+KICK)
+
+    async def scan_deaths(self):
+        for name in sorted(self.roster-self.dead):
+            if await self.probe(condition_expr=f"score {name} {self.death_objective} matches 1.."):
+                self.dead.add(name)
+                await self.send(f"tag @a[name={name}] remove igen_participant")
+                await self.kick(name)
+        for name in (self.dead|self.withdrawn)&self.host.legacy.online:
+            await self.kick(name)
+
+    async def alive(self):
+        await self.scan_deaths()
+        out=set()
+        for name in sorted(self.roster-self.dead-self.withdrawn):
+            if await self.probe(f"@a[name={name},distance=..40,tag=igen_participant,gamemode=!creative,gamemode=!spectator]"):
+                out.add(name)
+        return out
+
     async def require_players(self):
-        if not await self.probe(self.participants()):
-            raise EventCancelled("No eligible survival/adventure players near the arena. Event halted without shutdown.")
+        if self.tracking and not await self.alive():
+            if not self.roster-self.dead-self.withdrawn:
+                raise AllEliminated("All participants eliminated or disconnected.")
+            raise EventCancelled("Remaining players left the arena.")
+        if not self.tracking and not await self.probe(self.participants()):
+            raise EventCancelled("No eligible survival/adventure players near the arena.")
 
     async def wave(self,index,name,mobs):
         self.phase=f"Act III / Wave {index}: {name}"
         await self.require_players()
+        if index==3:
+            self.reached=await self.alive()
         await self.announce(f"Wave {index}: {name}","red",name,"Stand together.")
         x,y,z=self.arena
         for i,kind in enumerate(mobs):
@@ -174,6 +226,10 @@ class SeasonEvent:
             await self.pause(5)
             await self.require_players()
             if not await self.probe(f"@e[tag={self.tag}]"):
+                if index==3:
+                    if not await self.probe(condition_expr="score #boss igen_boss matches 1"):
+                        raise EventCancelled("Boss disappeared without confirmed participant kill.")
+                    self.slayers=await self.alive()
                 break
             if asyncio.get_running_loop().time()>=deadline:
                 raise EventCancelled(f"{name} exceeded the combat time limit.")
@@ -189,6 +245,11 @@ class SeasonEvent:
         if self.objective:
             with contextlib.suppress(Exception):
                 await self.host.command(f"scoreboard objectives remove {self.objective}")
+        if self.death_objective:
+            with contextlib.suppress(Exception):
+                await self.host.command(f"scoreboard objectives remove {self.death_objective}")
+        with contextlib.suppress(Exception):
+            await self.host.command("tag @a remove igen_participant")
 
     def trigger(self):
         if self.active or self.host.maintenance.locked():
@@ -197,6 +258,10 @@ class SeasonEvent:
             return "Minecraft must be online and ready."
         if self.host.cfg.get("event_s1_complete"):
             return "Season I finale is already recorded as complete."
+        if self.host.legacy.data.get("finale"):
+            return "Finale record already exists. Review /season rewards."
+        if not self.host.cfg.get("link_auth_verified") or not self.host.legacy.linked_names():
+            return "Verify EasyAuth and link participating accounts before the finale."
         self.arena=validate_arena(self.host.cfg.get("event_arena"))
         self.proc=self.host.proc
         self.cancel=asyncio.Event()
@@ -204,6 +269,9 @@ class SeasonEvent:
         self.objective="ie"+uuid.uuid4().hex[:12]
         self.phase="Preparing"
         self.detail=""
+        self.roster=set(); self.dead=set(); self.withdrawn=set(); self.reached=set(); self.slayers=set(); self.survivors=set()
+        self.death_objective="id"+uuid.uuid4().hex[:12]
+        self.tracking=False
         self.task=asyncio.create_task(self.run(),name="ingenium-season-finale")
         return "Season I finale triggered. Gather at the arena; /event status or /event cancel are available."
 
@@ -223,7 +291,19 @@ class SeasonEvent:
             try:
                 self.check()
                 await self.send(f"scoreboard objectives add {self.objective} dummy")
-                # Verify the query protocol and presence at arena before announcing the event.
+                await self.send(f"scoreboard objectives add {self.death_objective} deathCount")
+                await self.send("scoreboard players set #boss igen_boss 0")
+                await self.send("tag @a remove igen_participant")
+                for name in self.host.legacy.linked_names():
+                    if await self.probe(f"@a[name={name},distance=..40,gamemode=!creative,gamemode=!spectator]"):
+                        self.roster.add(name)
+                        await self.send(f"scoreboard players set {name} {self.death_objective} 0")
+                        await self.send(f"advancement revoke {name} only ingenium:boss_proof")
+                        await self.send(f"tag {name} add igen_participant")
+                if not self.roster: raise EventCancelled("No linked players at the arena.")
+                self.tracking=True
+                for name in self.host.legacy.online-self.roster:
+                    if valid_name(name): await self.kick(name)
                 await self.require_players()
                 x,y,z=self.arena
                 self.phase="Act I / The Last Gathering"
@@ -239,12 +319,17 @@ class SeasonEvent:
                 await self.pause(240)
                 await self.announce("One minute until the Last Stand. Enter the arena with combat gear.","red")
                 await self.pause(60)
-                for index,(name,mobs) in enumerate(WAVES,1):
-                    await self.wave(index,name,mobs)
-                await self.require_players()
+                defeated=False
+                try:
+                    for index,(name,mobs) in enumerate(WAVES,1):
+                        await self.wave(index,name,mobs)
+                    defeated=True
+                except AllEliminated:
+                    await self.announce("The First Age has fallen. No survivors.","dark_red")
                 self.phase="Act IV / The Final Shutdown"
-                await self.announce("The Harbinger has fallen. The First Age will be remembered.","gold","VICTORY","Legacy of the First Age")
-                await self.send(f'{self.position()} run give {self.participants(40)} minecraft:nether_star[minecraft:custom_name={{text:"Legacy of the First Age",color:"gold",italic:false}},minecraft:custom_data={{ingenium_s1:1b}}] 1')
+                if defeated:
+                    self.survivors=await self.alive() & self.slayers
+                    await self.announce("The Harbinger has fallen. Legacy rewards carry into Season II.","gold","VICTORY","Legacy Eternal")
                 await self.send(f"{self.position()} run particle minecraft:firework ~ ~3 ~ 4 3 4 0.2 100 force {self.participants(64)}")
                 await self.pause(45)
                 await self.announce("Every ending is a new beginning.","gold","THE FIRST AGE HAS ENDED","The world will never be the same.")
@@ -255,8 +340,11 @@ class SeasonEvent:
                     await self.pause(5 if seconds==10 else 1)
                 await self.send("save-all flush")
                 await self.pause(3)
+                if defeated:
+                    self.survivors &= await self.alive()
                 await self.cleanup()
                 self.check()
+                self.host.legacy.record(self.roster,self.reached,self.slayers,self.survivors)
                 # Host.stop clears desired state, preventing crash recovery from undoing shutdown.
                 result=await self.host.stop()
                 if self.proc.returncode!=0:
@@ -275,6 +363,7 @@ class SeasonEvent:
                         await self.host.command("tellraw @a "+component("[INGENIUM] Event halted by staff or a safety check.","yellow"))
                 await self.host.send_channel("status_channel_id","Season event halted; staff should check /event status.")
             finally:
+                self.tracking=False
                 self.probes.clear()
 
     def status(self):
@@ -307,6 +396,10 @@ def install_event_commands(tree,host,staff):
     @group.command(name="status",description="View the current finale phase privately")
     async def status(i:discord.Interaction):
         await respond(i,host.event.status)
+
+    @group.command(name="survivors",description="View current survival eligibility")
+    async def survivors(i:discord.Interaction):
+        await respond(i,lambda: "Eligible so far: "+(", ".join(sorted(host.event.roster-host.event.dead-host.event.withdrawn)) or "none")+"\nEliminated: "+(", ".join(sorted(host.event.dead)) or "none"))
 
     @group.command(name="cancel",description="Abort the finale and attempt event-mob cleanup")
     async def cancel(i:discord.Interaction):

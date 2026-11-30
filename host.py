@@ -9,6 +9,8 @@ from dotenv import load_dotenv
 from mcstatus import JavaServer
 from backup_manager import due, snapshot
 from season_event import SeasonEvent, install_event_commands
+from legacy import Legacy, install_legacy_commands
+from legacy_pack import install_datapack, reset_world
 
 ROOT = Path(__file__).resolve().parent
 SERVER = ROOT / "server"
@@ -104,6 +106,7 @@ class Host:
         self.last_start=0
         self.console_lines=deque(maxlen=200)
         self.event=SeasonEvent(self, CONFIG)
+        self.legacy=Legacy(self, ROOT)
 
     async def send_channel(self, key, text):
         if not self.bot or not self.bot.is_ready():
@@ -114,8 +117,14 @@ class Host:
                 await channel.send(discord.utils.escape_markdown(text)[:1900],allowed_mentions=NO_MENTIONS)
 
     def preflight(self):
-        if not (SERVER/"world"/"level.dat").is_file():
+        if self.cfg.get("season_reset_pending"):
+            raise RuntimeError("Interrupted season reset; inspect archive and staging directories.")
+        if self.cfg.get("season",1)==1 and self.cfg.get("event_s1_complete"):
+            raise RuntimeError("Season I ended. Archive/reset before Season II launch.")
+        if not (SERVER/"world"/"level.dat").is_file() and not (self.cfg.get("season")==2 and (SERVER/"world"/"datapacks"/"ingenium_legacy.zip").is_file()):
             raise RuntimeError("Import the Aternos world first.")
+        if self.cfg.get("season",1)==1:
+            install_datapack(SERVER/"world"/"datapacks"/"ingenium_legacy.zip")
         if not (SERVER/"server.jar").is_file():
             raise RuntimeError("Install the Fabric 26.3 launcher as server/server.jar.")
         if not any("easyauth" in p.name.lower() for p in (SERVER/"mods").glob("*.jar")):
@@ -143,6 +152,7 @@ class Host:
             ram=int(self.cfg["max_ram_gb"])
             self.proc=await asyncio.create_subprocess_exec(self.cfg["java"],"-Xms2G",f"-Xmx{ram}G","-jar","server.jar","nogui",cwd=SERVER,stdin=asyncio.subprocess.PIPE,stdout=asyncio.subprocess.PIPE,stderr=asyncio.subprocess.STDOUT)
             self.desired=True
+            self.legacy.online.clear()
             self.ready=False
             self.last_start=asyncio.get_running_loop().time()
             self.monitor=asyncio.create_task(self.watch(self.proc))
@@ -175,15 +185,25 @@ class Host:
             line=await p.stdout.readline()
             if not line: break
             s=line.decode("utf-8",errors="replace").rstrip()
+            ev=parse_line(s)
+            if ev and ev[0]=="chat" and ev[2].strip().lower().startswith("!link"):
+                try: self.legacy.accept_chat(ev[1],ev[2])
+                except Exception as exc: print("[LINK] Registry write failed:",exc,flush=True)
+                continue
             print(s,flush=True)
             self.console_lines.append(s[:2000])
             self.event.observe(s)
             if "Done (" in s and "help" in s.lower():
                 self.ready=True
                 asyncio.create_task(self.send_channel("status_channel_id","Minecraft is ready."))
-            ev=parse_line(s)
             if ev:
                 kind,name,msg=ev
+                if kind=="joined":
+                    self.legacy.online.add(name)
+                    self.event.on_join(name)
+                elif kind=="left":
+                    self.legacy.online.discard(name)
+                    self.event.on_leave(name)
                 text=f"{name}: {msg}" if kind=="chat" else f"{name} {kind} the game."
                 asyncio.create_task(self.send_channel("chat_channel_id",text))
         code=await p.wait()
@@ -400,6 +420,22 @@ def install_commands(bot,h):
     def staff(i):
         return is_console_admin(i,h.cfg["guild_id"])
     install_event_commands(tree,h,staff)
+    install_legacy_commands(tree,h,staff)
+    season=tree.get_command("season")
+    @season.command(name="reset",description="Archive Season I and prepare fresh Season II")
+    async def season_reset(i:discord.Interaction,confirmation:str):
+        if not staff(i):
+            return await i.response.send_message("Not authorized.",ephemeral=True)
+        if h.event.active or h.maintenance.locked():
+            return await i.response.send_message("Host busy.",ephemeral=True)
+        await i.response.defer(ephemeral=True,thinking=True)
+        try:
+            async with h.maintenance:
+                result=await asyncio.to_thread(reset_world,h,confirmation) if staff(i) and not h.closing else "Not authorized."
+        except Exception as exc:
+            print("[SEASON] Reset failed:",exc,flush=True)
+            result="Reset failed. Inspect local console and season_reset_pending before startup."
+        await i.followup.send(result,ephemeral=True)
     async def run(i,fn,admin=False):
         if not (staff(i) if admin else member(i)):
             await i.response.send_message("Not authorized.",ephemeral=True)

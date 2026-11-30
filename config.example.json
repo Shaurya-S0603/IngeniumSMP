@@ -10,5 +10,9 @@
   "max_ram_gb": 6,
   "java": "java",
   "event_arena": null,
-  "event_s1_complete": false
+  "event_s1_complete": false,
+  "season": 1,
+  "link_auth_verified": false,
+  "reset_auth_verified": false,
+  "season_reset_pending": false
 }

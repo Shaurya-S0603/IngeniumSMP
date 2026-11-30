@@ -10,7 +10,7 @@ class EventTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.tmp=tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.h=NS(cfg={},maintenance=asyncio.Lock(),ready=True,closing=False,proc=NS(returncode=None))
+        self.h=NS(cfg={"link_auth_verified":True},maintenance=asyncio.Lock(),ready=True,closing=False,proc=NS(returncode=None),legacy=NS(data={"finale":None},linked_names=lambda:["Pat12"]))
         self.e=SeasonEvent(self.h,Path(self.tmp.name)/"config.json")
     async def test_arena_validation(self):
         self.assertEqual(validate_arena(dict(x=1,y=64,z=-2)),(1,64,-2))
