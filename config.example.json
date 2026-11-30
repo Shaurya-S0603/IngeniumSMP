@@ -8,5 +8,7 @@
   "autostart": true,
   "public_access_verified": false,
   "max_ram_gb": 6,
-  "java": "java"
+  "java": "java",
+  "event_arena": null,
+  "event_s1_complete": false
 }

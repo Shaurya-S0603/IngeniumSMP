@@ -8,6 +8,7 @@ from discord import app_commands
 from dotenv import load_dotenv
 from mcstatus import JavaServer
 from backup_manager import due, snapshot
+from season_event import SeasonEvent, install_event_commands
 
 ROOT = Path(__file__).resolve().parent
 SERVER = ROOT / "server"
@@ -102,6 +103,7 @@ class Host:
         self.failures=0
         self.last_start=0
         self.console_lines=deque(maxlen=200)
+        self.event=SeasonEvent(self, CONFIG)
 
     async def send_channel(self, key, text):
         if not self.bot or not self.bot.is_ready():
@@ -175,6 +177,7 @@ class Host:
             s=line.decode("utf-8",errors="replace").rstrip()
             print(s,flush=True)
             self.console_lines.append(s[:2000])
+            self.event.observe(s)
             if "Done (" in s and "help" in s.lower():
                 self.ready=True
                 asyncio.create_task(self.send_channel("status_channel_id","Minecraft is ready."))
@@ -256,6 +259,8 @@ class Host:
         """Serialize with staff operations via maintenance lock in caller."""
         if self.closing:
             return "Host is shutting down."
+        if self.event.active:
+            return "Backup deferred: season event running."
         running = self.proc is not None and self.proc.returncode is None
         if running:
             if not self.ready:
@@ -300,7 +305,7 @@ class Host:
         await asyncio.sleep(60)
         while not self.closing:
             try:
-                if self.cfg.get("automatic_backups",True) and due(ROOT/"backups"):
+                if not self.event.active and self.cfg.get("automatic_backups",True) and due(ROOT/"backups"):
                     async with self.maintenance:
                         if not self.closing:
                             result=await self.backup(automatic=True)
@@ -354,9 +359,11 @@ def start_local_console(host):
     loop=asyncio.get_running_loop()
 
     async def dispatch(line):
+        if host.event.active:
+            return "Season event running; use Discord /event cancel before console operations."
         async with host.maintenance:
-            if host.closing:
-                return "Host is shutting down."
+            if host.closing or host.event.active:
+                return "Host shutting down or season event running."
             return await host.console_command(line)
 
     def reader():
@@ -392,15 +399,19 @@ def install_commands(bot,h):
         return i.guild_id==h.cfg["guild_id"]
     def staff(i):
         return is_console_admin(i,h.cfg["guild_id"])
+    install_event_commands(tree,h,staff)
     async def run(i,fn,admin=False):
         if not (staff(i) if admin else member(i)):
             await i.response.send_message("Not authorized.",ephemeral=True)
+            return
+        if admin and h.event.active:
+            await i.response.send_message("Season event running. Use /event cancel first.",ephemeral=True)
             return
         await i.response.defer(ephemeral=admin,thinking=True)
         try:
             if admin:
                 async with h.maintenance:
-                    result=await fn() if staff(i) and not h.closing else "Not authorized or host shutting down."
+                    result=await fn() if staff(i) and not h.closing and not h.event.active else "Not authorized, event running, or host shutting down."
             else:
                 result=await fn()
         except Exception as e:
@@ -514,6 +525,7 @@ async def main():
             await bot.start(token)
         finally:
             h.closing=True
+            await h.event.close()
             if schedule:
                 schedule.cancel()
                 with contextlib.suppress(asyncio.CancelledError):
