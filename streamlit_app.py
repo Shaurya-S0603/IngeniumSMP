@@ -45,95 +45,28 @@ def data_uri(path):
 
 logo = asset("logo")
 banner = asset("banner")
-logo_html = f'<img class="crest" src="{data_uri(logo)}" alt="Ingenium SMP lava crest">' if logo else '<div class="crest fallback">◆</div>'
-
-st.markdown("""
-<style>
-:root {--ember:#ff7652;--gold:#ffbf75;--ink:#100b0d;--muted:#d8bdb5;}
-.stApp {background:radial-gradient(ellipse at 8% 0%,#411510 0%,transparent 34%),radial-gradient(ellipse at 100% 28%,#27121d 0%,transparent 37%),#100b0d;color:#fff2eb;}
-[data-testid="stHeader"] {background:transparent;}
-.block-container {max-width:1200px;padding:2.3rem 2rem 3rem;}
-h1,h2,h3 {letter-spacing:-.035em;color:#fff2eb;}
-.forge-nav {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:8px 0 18px;border-bottom:1px solid #542b2b;}
-.forge-nav strong {color:#ffbc87;font-size:.82rem;letter-spacing:.15em;}
-.forge-nav nav {display:flex;gap:20px;flex-wrap:wrap;}
-.forge-nav a {color:#e2c4ba!important;text-decoration:none!important;font-size:.84rem;font-weight:650;}
-.forge-nav a:hover {color:#ffae75!important;}
-.forge-hero {position:relative;isolation:isolate;overflow:hidden;display:grid;grid-template-columns:minmax(0,1.5fr) minmax(140px,1fr);align-items:center;gap:22px;min-height:345px;padding:clamp(24px,5vw,66px);border:1px solid #80372b;border-radius:24px;background:radial-gradient(ellipse at 86% 54%,#a8321355,transparent 55%),linear-gradient(125deg,#251012,#140d0f 62%,#371211);box-shadow:0 18px 70px #0007;}
-.forge-hero:before {content:"";position:absolute;inset:0;z-index:-1;background-image:linear-gradient(#ff9a5010 1px,transparent 1px),linear-gradient(90deg,#ff9a5010 1px,transparent 1px);background-size:32px 32px;mask-image:linear-gradient(90deg,transparent,#000);}
-.forge-hero:after {content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background-image:radial-gradient(2px 2px at 13% 71%,#ffad62 80%,transparent),radial-gradient(2px 2px at 32% 18%,#ff682f 80%,transparent),radial-gradient(3px 3px at 89% 20%,#ffd49b 80%,transparent),radial-gradient(2px 2px at 67% 81%,#ff6b35 80%,transparent);animation:embers 7s ease-in-out infinite alternate;}
-@keyframes embers {from {transform:translateY(9px);opacity:.45;}to {transform:translateY(-9px);opacity:1;}}
-.eyebrow {font-size:.75rem;font-weight:800;letter-spacing:.19em;color:#ffab77;text-transform:uppercase;}
-.forge-hero h1 {font-size:clamp(2.6rem,6vw,5.2rem);line-height:.94;margin:16px 0;color:#fff1e5;font-weight:900;text-shadow:0 3px 30px #e83b2345;}
-.forge-hero h1 span {color:#ff8154;}
-.forge-hero p {font-size:1.05rem;line-height:1.6;color:#ebd2c7;max-width:520px;}
-.crest {display:block;width:100%;max-width:260px;aspect-ratio:1;object-fit:contain;justify-self:center;border-radius:20px;filter:drop-shadow(0 0 24px #fa411d55);}
-.fallback {font-size:6rem;color:#ff874e;text-align:center;}
-.hero-actions {display:flex;gap:12px;flex-wrap:wrap;margin:24px 0 12px;}
-.forge-cta {display:inline-flex;align-items:center;justify-content:center;padding:12px 20px;border-radius:10px;text-decoration:none!important;font-weight:800;min-height:46px;transition:transform .2s,background .2s,box-shadow .2s;}
-.forge-cta.primary {background:linear-gradient(110deg,#ff9863,#ff573e);color:#21100b!important;animation:glow 3s ease-in-out infinite;}
-.forge-cta.secondary {border:1px solid #a85546;color:#ffe0d2!important;background:#31191c;}
-.forge-cta:hover {transform:translateY(-3px);box-shadow:0 0 28px #ff754c55;}
-.forge-cta:focus-visible,.forge-nav a:focus-visible {outline:3px solid #ffce91;outline-offset:4px;}
-@keyframes glow {0%,100% {box-shadow:0 0 12px #ff613c40;}50% {box-shadow:0 0 25px #ff613c70;}}
-.hero-meta {font-size:.79rem;color:#e9baab;letter-spacing:.035em;}
-.section-head {margin:28px 0 10px;padding-top:8px;scroll-margin-top:65px;}
-.section-head h2 {font-size:clamp(1.65rem,3.5vw,2.25rem);margin:3px 0 5px;font-weight:800;}
-.section-head p {color:var(--muted);margin:0;font-size:.94rem;}
-.stat-grid,.feature-grid {display:grid;gap:12px;grid-template-columns:repeat(4,minmax(0,1fr));}
-.feature-grid {grid-template-columns:repeat(3,minmax(0,1fr));}
-.tile {background:linear-gradient(150deg,#2a171b,#1a1115);border:1px solid #583033;border-radius:15px;padding:19px;min-width:0;transition:transform .2s,border-color .2s,box-shadow .2s;}
-.tile:hover {transform:translateY(-4px);border-color:#bb6249;box-shadow:0 12px 28px #0005,0 0 20px #fa602216;}
-.tile .label {color:#dec1b7;font-size:.76rem;letter-spacing:.09em;text-transform:uppercase;font-weight:750;}
-.tile .number {font-size:clamp(1.25rem,3vw,2rem);font-weight:850;color:#fff2eb;overflow-wrap:anywhere;margin:6px 0;}
-.tile .detail {color:#d6b9b1;font-size:.84rem;line-height:1.5;}
-.tile h3 {font-size:1.18rem;margin:8px 0;}
-.tile .icon {font-size:1.65rem;}
-.status-dot {display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;background:#ffad67;}
-.status-dot.online {background:#83e6ad;box-shadow:0 0 0 0 #83e6ad80;animation:pulse 2.5s infinite;}
-@keyframes pulse {70%{box-shadow:0 0 0 8px #83e6ad00;}100%{box-shadow:0 0 0 0 #83e6ad00;}}
-.online-text {color:#a0efbc!important;}
-.occupancy {height:7px;background:#42262a;border-radius:99px;overflow:hidden;margin:9px 0 4px;}
-.occupancy span {display:block;height:100%;background:linear-gradient(90deg,#ff653d,#ffc18a);border-radius:99px;}
-[data-testid="stButton"] button,[data-testid="stLinkButton"] a {border-radius:10px;border-color:#965141;transition:transform .18s,box-shadow .18s;}
-[data-testid="stButton"] button:hover,[data-testid="stLinkButton"] a:hover {transform:translateY(-2px);box-shadow:0 0 18px #ff6c3b42;}
-[data-testid="stVerticalBlockBorderWrapper"] {border-color:#583033!important;background:#1c1216;border-radius:15px;}
-[data-testid="stImage"] img {border-radius:12px;}
-[data-testid="stExpander"] {border-color:#583033!important;}
-.art-card {display:flex;flex-direction:column;gap:12px;}
-.art-card img {width:100%;max-height:190px;object-fit:contain;border-radius:10px;background:#100b0d;}
-.season-countdown {position:relative;overflow:hidden;isolation:isolate;margin:22px 0 10px;padding:clamp(20px,4vw,42px);border-radius:22px;border:1px solid #a34f33;background:radial-gradient(ellipse at 50% 0%,#a23c214d,transparent 65%),linear-gradient(125deg,#311216,#130c15 66%,#311719);box-shadow:0 12px 48px #0006;text-align:center;scroll-margin-top:64px;}
-.season-countdown:before {content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background-image:radial-gradient(2px 2px at 10% 20%,#ffb86c,transparent),radial-gradient(2px 2px at 83% 34%,#ff7d40,transparent),radial-gradient(3px 3px at 93% 78%,#ffdb9b,transparent),radial-gradient(2px 2px at 24% 87%,#ff7a39,transparent);animation:embers 7s ease-in-out infinite alternate;}
-.season-countdown h2 {font-size:clamp(2.2rem,6vw,4.2rem);font-weight:900;line-height:1.03;color:#ffae71;text-shadow:0 0 28px #ff60235c;margin:.45rem 0 .15rem;letter-spacing:.02em;}
-.season-countdown h3 {font-size:clamp(1rem,3vw,1.55rem);font-weight:800;color:#ffdaa8;letter-spacing:.15em;text-transform:uppercase;margin:.2rem 0 1rem;}
-.season-date {color:#ffe4ce;font-size:1rem;font-weight:700;}
-.season-grid {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(6px,2vw,16px);max-width:660px;margin:24px auto 16px;}
-.season-unit {border:1px solid #804733;border-radius:12px;padding:clamp(9px,2vw,20px) 4px;background:#190f16d9;box-shadow:inset 0 1px 0 #ffab6a26;}
-.season-value {font-size:clamp(1.5rem,6vw,3.4rem);line-height:1.15;font-weight:850;font-variant-numeric:tabular-nums;color:#fff0d9;}
-.season-unit-label {font-size:clamp(.57rem,1.6vw,.8rem);letter-spacing:.12em;font-weight:750;text-transform:uppercase;color:#e4b49d;}
-.season-note {color:#e4c7bc;font-size:.92rem;line-height:1.6;margin:10px auto;max-width:680px;}
-.season-countdown .forge-cta {margin-top:6px;}
-.footer {margin-top:32px;border-top:1px solid #583033;padding:22px 0;color:#d8b9af;text-align:center;font-size:.85rem;}
-@media(max-width:800px) {.stat-grid,.feature-grid{grid-template-columns:repeat(2,minmax(0,1fr));}.block-container{padding:1.5rem 1rem;}.forge-hero{min-height:0;grid-template-columns:1fr;}.crest{max-width:170px;grid-row:1;}.forge-hero h1{font-size:3rem;}}
-@media(max-width:440px) {.feature-grid{grid-template-columns:1fr;}.tile{padding:13px;}.forge-nav nav{gap:12px;}}
-@media(prefers-reduced-motion:reduce) {*,*:before,*:after {animation:none!important;transition:none!important;scroll-behavior:auto!important;}}
-</style>
-""", unsafe_allow_html=True)
+st.html(ROOT / "forge.css")
 
 def section(anchor, kicker, title, subtitle):
     st.markdown(f'<div class="section-head" id="{anchor}"><div class="eyebrow">{kicker}</div><h2>{title}</h2><p>{subtitle}</p></div>', unsafe_allow_html=True)
 
 st.markdown('<div class="forge-nav"><strong>◆ &nbsp; INGENIUM / THE FORGE</strong><nav aria-label="Sections"><a href="#season-ii">Season II</a><a href="#status">Live status</a><a href="#join">Join</a><a href="#world">World</a><a href="#gallery">Gallery</a><a href="#staff">Staff</a><a href="#faq">FAQ</a></nav></div>', unsafe_allow_html=True)
-st.markdown(f"""
+intro, model = st.columns([1.25, 1], vertical_alignment="center")
+intro.markdown(f"""
 <div class="forge-hero">
   <div><div class="eyebrow">JAVA EDITION 26.3 · VANILLA+ SURVIVAL</div>
   <h1>Forge your<br><span>own legend.</span></h1>
   <p>Ingenium SMP is a world of dramatic terrain, dangerous dimensions and community-built stories. Make your mark, block by block.</p>
   <div class="hero-actions"><a class="forge-cta primary" href="#join">Start playing ↗</a><a class="forge-cta secondary" href="{escape(invite, quote=True)}" target="_blank" rel="noopener noreferrer">Join Discord ↗</a></div>
   <div class="hero-meta">CRACKED &amp; PREMIUM · EASYAUTH · 10 PLAYER SLOTS</div></div>
-  {logo_html}
 </div>
 """, unsafe_allow_html=True)
+
+with model:
+    if hasattr(st, "iframe"):
+        st.iframe(ROOT / "blocks.html", height=420, alt="Interactive Minecraft blocks")
+    else:
+        st.components.v1.html((ROOT / "blocks.html").read_text(encoding="utf-8"), height=420)
 
 # Countdown is isolated from the Minecraft status fragment. No additional network
 # requests or server writes occur when it ticks.
@@ -204,7 +137,7 @@ def live_status():
 live_status()
 
 section("join", "02 / Enter the world", "Ready to play?", "No whitelist required on the updated host. Use your own username and protect it with EasyAuth.")
-left,right = st.columns([1,1])
+left,right = st.columns([1.15,1])
 with left:
     with st.container(border=True):
         st.markdown("### 01 · Add the server")
