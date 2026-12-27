@@ -1,0 +1,84 @@
+<!doctype html><style>
+body{margin:0;color:#ff9699;text-align:center;font: bold 12px monospace;letter-spacing:2px}
+#stage{height:360px;background:radial-gradient(ellipse,#a9142355,transparent 69%);display:grid;place-items:center}
+canvas{cursor:grab;touch-action:pan-y}
+button{background:#24090b;color:white;border:1px solid #89363c;padding:9px 14px;cursor:pointer;border-radius:4px}
+button:hover{background:#972531}output{display:inline-block;width:180px}
+</style>
+<div id="stage"><svg width="65%" viewBox="0 0 200 220" aria-label="Red block"><path fill="#fa343e" d="M10 55L100 5 190 55 100 105Z"/><path fill="#a61922" d="M10 55L100 105V210L10 160Z"/><path fill="#590911" d="M190 55L100 105V210L190 160Z"/></svg></div>
+<div id="picker" hidden><button aria-label="Previous block">←</button><output aria-live="polite"></output><button aria-label="Next block">→</button></div>
+<script type="module">
+import * as T from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+const stage=document.querySelector('#stage'),scene=new T.Scene(),camera=new T.OrthographicCamera(-2,2,2,-2,.1,50);
+camera.position.set(0,0,7);
+const renderer=new T.WebGLRenderer({alpha:true,antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.toneMapping=T.ACESFilmicToneMapping;
+// Floating-point equirectangular studio HDRI with a soft key and red rim.
+const pixels=new Float32Array(256*128*4);
+for(let i=0;i<32768;i++){
+  const x=i%256,y=i>>8;
+  const light=(u,v)=>Math.exp(-((x-u)**2+(y-v)**2)/135);
+  const key=14*light(204,99),rim=24*light(59,78);
+  pixels.set([.5+key+rim,.19+key,.19+key,1],4*i);
+}
+const env=new T.DataTexture(pixels,256,128,T.RGBAFormat,T.FloatType);
+env.mapping=T.EquirectangularReflectionMapping;
+env.needsUpdate=true;
+const pmrem=new T.PMREMGenerator(renderer);
+scene.environment=pmrem.fromEquirectangular(env).texture;
+env.dispose();pmrem.dispose();
+const fill=new T.DirectionalLight(0xffdddd,2);
+fill.position.set(-3,5,3);scene.add(fill);
+const names=['REDSTONE BLOCK','NETHER BRICKS','MAGMA BLOCK'];
+let seed=78;
+function material(kind){
+  const data=new Uint8Array(1024);
+  for(let i=0;i<256;i++){
+    const x=i%16,y=i>>4;
+    seed=seed*16807%2147483647;
+    const noise=seed%44;
+    const seam=y%4===0||(x+4*Math.floor(y/4))%8===0;
+    const crack=Math.sin(x*1.2+Math.sin(y))+Math.cos(y*1.6+x*.35)>.78;
+    const value=[x*y===0||x===15||y===15?110:198+noise, seam?36:78+noise,crack?255:43+noise][kind];
+    data.set([value,value*.085,value*.105,255],4*i);
+  }
+  const map=new T.DataTexture(data,16,16);
+  map.colorSpace=T.SRGBColorSpace;map.needsUpdate=true;
+  return new T.MeshStandardMaterial({map,roughness:.58,metalness:.2,emissiveMap:map,emissive:kind===2?0xff4444:0x220000});
+}
+const materials=names.map((_,i)=>material(i)),geo=new T.BoxGeometry();
+const group=new T.Group();scene.add(group);
+const blocks=[[0,0,1.84],[-1.35,1.22,.43],[1.4,-1.06,.51],[1.3,1.37,.21],[-1.28,-1.4,.18]].map(([x,y,size],i)=>{
+  const mesh=new T.Mesh(geo,materials[i%3]);
+  mesh.position.set(x,y,0);mesh.scale.setScalar(size);group.add(mesh);return mesh;
+});
+let angle=-.69,index=0;
+function render(){
+  blocks.forEach((b,i)=>b.rotation.set(.46,angle+i*.32,0,'XYZ'));
+  renderer.render(scene,camera);
+}
+function resize(){
+  const w=stage.clientWidth||360,h=360,r=1.99*Math.max(1,w/h);
+  Object.assign(camera,{left:-r,right:r,top:r*h/w,bottom:-r*h/w});
+  camera.updateProjectionMatrix();renderer.setSize(w,h);render();
+}
+resize();
+const canvas=renderer.domElement;
+stage.replaceChildren(canvas);
+new ResizeObserver(resize).observe(stage);
+let start;
+canvas.onpointerdown=e=>{start=e.clientX;canvas.setPointerCapture(e.pointerId)};
+canvas.onpointermove=e=>{
+  if(start===undefined)return;
+  angle+=(e.clientX-start)*.012;start=e.clientX;render();
+};
+canvas.onlostpointercapture=()=>start=undefined;
+function select(delta){
+  index=(index+delta+3)%3;
+  blocks.forEach((b,i)=>b.material=materials[(index+i)%3]);
+  document.querySelector('output').textContent=names[index];render();
+}
+document.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>select(i?1:-1));
+select(0);document.querySelector('#picker').hidden=false;
+</script>
